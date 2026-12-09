@@ -88,9 +88,11 @@ def test_board_size_below_win_length_raises(n):
 
 @pytest.mark.parametrize("n", ["9", 9.5, True, None])
 def test_non_integer_board_size_raises(n):
-    with pytest.raises(ValueError):
+    # Intentional change: wrong types raise TypeError (ValueError is reserved
+    # for out-of-range integers) so callers can distinguish the two cases.
+    with pytest.raises(TypeError):
         Board(n)
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         GameState(n)
 
 

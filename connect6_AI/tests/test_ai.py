@@ -8,10 +8,12 @@ def test_empty_window():
     assert evaluate_window(window, 1) == 0
 
 
-def test_opponent_blocks_window():
+def test_opponent_blocks_window_gets_partial_score():
+    # Intentional change: a blocked window is now worth less, not zero.
     window = [1, 1, 2, 1, 0, 0]
+    open_window = [1, 1, 0, 1, 0, 0]
 
-    assert evaluate_window(window, 1) == 0
+    assert 0 < evaluate_window(window, 1) < evaluate_window(open_window, 1)
 
 
 def test_one_stone_gets_score():

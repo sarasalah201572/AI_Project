@@ -1,14 +1,19 @@
 
+import threading
+
 import pygame
 
 from game.board import create_board, make_move, check_winner
-from ai.alpha_beta import find_best_move_alpha_beta
+from game.constants import DEFAULT_BOARD_SIZE, MAX_BOARD_SIZE, MIN_BOARD_SIZE
+from game.validation import validate_board_size
+from ai.alpha_beta import find_best_move_adaptive
+from ai.config import choose_depth  # re-exported for existing callers
 
 
 WIDTH = 800
 HEIGHT = 800
 
-BOARD_SIZES = [10, 15, 19]
+BOARD_SIZES = [10, 15, DEFAULT_BOARD_SIZE]
 
 BACKGROUND = (222, 184, 135)
 LINE_COLOR = (70, 45, 25)
@@ -16,9 +21,29 @@ BLACK = (20, 20, 20)
 WHITE = (245, 245, 245)
 
 
+DIGIT_KEYS = {
+    getattr(pygame, f"K_{digit}"): str(digit) for digit in range(10)
+}
+DIGIT_KEYS.update(
+    {getattr(pygame, f"K_KP{digit}"): str(digit) for digit in range(10)}
+)
+
+
+def _event_digit(event):
+    """Return a typed digit from a KEYDOWN event, or ``None``."""
+    unicode = getattr(event, "unicode", "") or ""
+    if len(unicode) == 1 and unicode in "0123456789":
+        return unicode
+    return DIGIT_KEYS.get(getattr(event, "key", None))
+
+
 def choose_board_size(screen):
     font = pygame.font.SysFont(None, 48)
     button_font = pygame.font.SysFont(None, 36)
+    small_font = pygame.font.SysFont(None, 24)
+    message = ""
+    custom_active = False
+    custom_text = ""
 
     while True:
         screen.fill(BACKGROUND)
@@ -28,6 +53,13 @@ def choose_board_size(screen):
             title,
             (WIDTH // 2 - title.get_width() // 2, 180)
         )
+
+        if message:
+            warning = button_font.render(message, True, LINE_COLOR)
+            screen.blit(
+                warning,
+                (WIDTH // 2 - warning.get_width() // 2, 220)
+            )
 
         buttons = []
 
@@ -59,6 +91,53 @@ def choose_board_size(screen):
 
             buttons.append((rect, size))
 
+        custom_rect = pygame.Rect(
+            WIDTH // 2 - 100,
+            280 + len(BOARD_SIZES) * 100,
+            200,
+            65
+        )
+        pygame.draw.rect(
+            screen,
+            WHITE if custom_active else LINE_COLOR,
+            custom_rect,
+            border_radius=10,
+        )
+        pygame.draw.rect(screen, LINE_COLOR, custom_rect, 2, border_radius=10)
+
+        label = f"Custom: {custom_text}_" if custom_active else "Custom"
+        custom_label = button_font.render(
+            label, True, LINE_COLOR if custom_active else WHITE
+        )
+        screen.blit(
+            custom_label,
+            (
+                custom_rect.centerx - custom_label.get_width() // 2,
+                custom_rect.centery - custom_label.get_height() // 2
+            )
+        )
+
+        if custom_active:
+            prompt = small_font.render(
+                "Type digits, Enter to confirm, Esc to cancel",
+                True,
+                LINE_COLOR,
+            )
+            screen.blit(
+                prompt,
+                (WIDTH // 2 - prompt.get_width() // 2, 700)
+            )
+        else:
+            hint = button_font.render(
+                f"Allowed: {MIN_BOARD_SIZE}-{MAX_BOARD_SIZE}",
+                True,
+                LINE_COLOR,
+            )
+            screen.blit(
+                hint,
+                (WIDTH // 2 - hint.get_width() // 2, 665)
+            )
+
         pygame.display.flip()
 
         for event in pygame.event.get():
@@ -68,7 +147,42 @@ def choose_board_size(screen):
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 for rect, size in buttons:
                     if rect.collidepoint(event.pos):
-                        return size
+                        try:
+                            return validate_board_size(size)
+                        except (TypeError, ValueError) as exc:
+                            message = str(exc)
+                            custom_active = False
+                        break
+                else:
+                    if custom_rect.collidepoint(event.pos):
+                        custom_active = True
+                        custom_text = ""
+                        message = ""
+
+            if not custom_active or event.type != pygame.KEYDOWN:
+                continue
+
+            key = getattr(event, "key", None)
+            if key == pygame.K_ESCAPE:
+                custom_active = False
+                custom_text = ""
+                message = ""
+            elif key == pygame.K_BACKSPACE:
+                custom_text = custom_text[:-1]
+                message = ""
+            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                if not custom_text:
+                    message = "Enter a board size"
+                else:
+                    try:
+                        return validate_board_size(int(custom_text))
+                    except (TypeError, ValueError) as exc:
+                        message = str(exc)
+            else:
+                digit = _event_digit(event)
+                if digit is not None:
+                    custom_text += digit
+                    message = ""
 
 
 def draw_board(screen, board, current_player, winner, cell_size, margin):
@@ -143,7 +257,7 @@ def run_game():
         pygame.quit()
         return
 
-    board = create_board(board_size)
+    board = create_board(validate_board_size(board_size))
 
     current_player = 1
     winner = None
@@ -157,6 +271,17 @@ def run_game():
 
     ai_thinking = False
     ai_start_time = 0
+    ai_result = {}
+    ai_thread = None
+    min_visual_delay = 150  # milliseconds; does not block the frame loop
+
+    def start_ai_search():
+        snapshot = [row[:] for row in board]
+
+        def worker():
+            ai_result["move"] = find_best_move_adaptive(snapshot, 2)
+
+        return threading.Thread(target=worker, daemon=True)
 
     while running:
         for event in pygame.event.get():
@@ -192,28 +317,31 @@ def run_game():
                                 current_player = 2
                                 ai_thinking = True
                                 ai_start_time = pygame.time.get_ticks()
+                                ai_result.clear()
+                                ai_thread = start_ai_search()
+                                ai_thread.start()
 
-        if ai_thinking:
-            current_time = pygame.time.get_ticks()
+        if (
+            ai_thinking
+            and "move" in ai_result
+            and pygame.time.get_ticks() - ai_start_time >= min_visual_delay
+        ):
+            ai_move = ai_result["move"]
 
-            if current_time - ai_start_time >= 800:
-                ai_move = find_best_move_alpha_beta(
-                    board,
-                    ai_player=2,
-                    depth=2
-                )
+            if ai_move is not None:
+                ai_row, ai_col = ai_move
 
-                if ai_move is not None:
-                    ai_row, ai_col = ai_move
+                make_move(board, ai_row, ai_col, 2)
 
-                    make_move(board, ai_row, ai_col, 2)
+                if check_winner(board, ai_row, ai_col, 2):
+                    winner = 2
+                else:
+                    current_player = 1
 
-                    if check_winner(board, ai_row, ai_col, 2):
-                        winner = 2
-                    else:
-                        current_player = 1
-
-                ai_thinking = False
+            ai_thinking = False
+            if ai_thread is not None:
+                ai_thread.join(0)
+                ai_thread = None
 
         draw_board(
             screen,

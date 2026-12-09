@@ -1,11 +1,59 @@
+"""Plain Minimax search with adaptive candidate generation."""
+
 from game.board import check_winner
 from ai.heuristics import evaluate_board
 
 
-def get_valid_moves(board):
+WIN_CANDIDATE_BONUS = 1_000_000
+
+
+def _candidate_priority(board, row, col):
+    """Cheap deterministic score used when candidates must be capped.
+
+    Tactical moves (an immediate win for either player) are always kept; the
+    remaining ordering is based on proximity to nearby stones.
+    """
+    priority = 0
+
+    for player in (1, 2):
+        board[row][col] = player
+        try:
+            if check_winner(board, row, col, player):
+                priority += WIN_CANDIDATE_BONUS
+        finally:
+            board[row][col] = 0
+
+    size = len(board)
+    for dr in (-2, -1, 0, 1, 2):
+        for dc in (-2, -1, 0, 1, 2):
+            if dr == 0 and dc == 0:
+                continue
+            r, c = row + dr, col + dc
+            if 0 <= r < size and 0 <= c < size and board[r][c] != 0:
+                priority += 3 - max(abs(dr), abs(dc))
+
+    return priority
+
+
+def get_valid_moves(board, radius=1, max_candidates=None):
+    """Return empty cells within Chebyshev ``radius`` of an existing stone.
+
+    With no ``max_candidates`` this keeps the original behaviour (every
+    candidate, sorted).  When a cap is supplied the best-scoring candidates
+    are retained deterministically.  An empty list is only possible on a full
+    board.
+    """
+    if isinstance(radius, bool) or not isinstance(radius, int) or radius < 1:
+        raise ValueError("radius must be a positive integer")
+    if max_candidates is not None and (
+        isinstance(max_candidates, bool)
+        or not isinstance(max_candidates, int)
+        or max_candidates < 1
+    ):
+        raise ValueError("max_candidates must be a positive integer or None")
+
     size = len(board)
     moves = set()
-
     occupied = []
 
     for row in range(size):
@@ -18,8 +66,8 @@ def get_valid_moves(board):
         return [(center, center)]
 
     for row, col in occupied:
-        for dr in (-1, 0, 1):
-            for dc in (-1, 0, 1):
+        for dr in range(-radius, radius + 1):
+            for dc in range(-radius, radius + 1):
 
                 if dr == 0 and dc == 0:
                     continue
@@ -34,10 +82,43 @@ def get_valid_moves(board):
                 ):
                     moves.add((new_row, new_col))
 
-    return sorted(moves)
+    # Isolated groups can leave the radius neighbourhood empty while the
+    # board still has space; fall back to all empty cells in that case.
+    if not moves and len(occupied) < size * size:
+        moves = {
+            (row, col)
+            for row in range(size)
+            for col in range(size)
+            if board[row][col] == 0
+        }
+
+    ordered = sorted(moves)
+    if max_candidates is None or len(ordered) <= max_candidates:
+        return ordered
+
+    scored = [
+        (_candidate_priority(board, row, col), row, col)
+        for row, col in ordered
+    ]
+    scored.sort(key=lambda item: (-item[0], item[1], item[2]))
+    return [(row, col) for _, row, col in scored[:max_candidates]]
 
 
-def minimax(board, depth, is_maximizing, ai_player, last_move=None, stats=None):
+def candidate_radius(size):
+    """Use a wider candidate neighbourhood on small boards (legacy policy)."""
+    return 2 if size <= 10 else 1
+
+
+def minimax(
+    board,
+    depth,
+    is_maximizing,
+    ai_player,
+    last_move=None,
+    stats=None,
+    radius=1,
+    max_candidates=None,
+):
     if stats is not None:
         stats["nodes"] += 1
 
@@ -53,7 +134,12 @@ def minimax(board, depth, is_maximizing, ai_player, last_move=None, stats=None):
     if depth == 0:
         return evaluate_board(board, ai_player)
 
-    valid_moves = get_valid_moves(board)
+    from ai.move_generator import ordered_moves
+
+    player = ai_player if is_maximizing else 3 - ai_player
+    valid_moves = ordered_moves(
+        board, player, radius=radius, max_candidates=max_candidates
+    )
 
     if not valid_moves:
         return 0
@@ -70,7 +156,9 @@ def minimax(board, depth, is_maximizing, ai_player, last_move=None, stats=None):
                 False,
                 ai_player,
                 (row, col, ai_player),
-                stats
+                stats,
+                radius,
+                max_candidates,
             )
 
             board[row][col] = 0
@@ -92,7 +180,9 @@ def minimax(board, depth, is_maximizing, ai_player, last_move=None, stats=None):
                 True,
                 ai_player,
                 (row, col, opponent),
-                stats
+                stats,
+                radius,
+                max_candidates,
             )
 
             board[row][col] = 0
@@ -101,14 +191,23 @@ def minimax(board, depth, is_maximizing, ai_player, last_move=None, stats=None):
 
         return best_score
 
-def find_best_move(board, ai_player, depth=2, stats=None):
+
+def find_best_move(
+    board, ai_player, depth=2, stats=None, radius=None, max_candidates=None
+):
     if stats is None:
         stats = {"nodes": 0}
+    if radius is None:
+        radius = candidate_radius(len(board))
 
     best_score = float("-inf")
     best_move = None
 
-    for row, col in get_valid_moves(board):
+    from ai.move_generator import ordered_moves
+
+    for row, col in ordered_moves(
+        board, ai_player, radius=radius, max_candidates=max_candidates
+    ):
 
         board[row][col] = ai_player
 
@@ -118,7 +217,9 @@ def find_best_move(board, ai_player, depth=2, stats=None):
             False,
             ai_player,
             (row, col, ai_player),
-            stats
+            stats,
+            radius,
+            max_candidates,
         )
 
         board[row][col] = 0

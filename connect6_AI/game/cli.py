@@ -7,8 +7,20 @@ Run from the directory that contains ``main.py``::
 Coordinates are 0-indexed: the top-left cell is ``0 0``.
 """
 
-from .constants import BLACK, PLAYER_NAMES, SYMBOLS, WHITE, WIN_LENGTH
+import importlib
+import sys
+
+from .constants import (
+    BLACK,
+    MAX_BOARD_SIZE,
+    MIN_BOARD_SIZE,
+    PLAYER_NAMES,
+    SYMBOLS,
+    WHITE,
+    WIN_LENGTH,
+)
 from .game_state import GameState
+from .validation import validate_board_size
 
 
 def _read_line(prompt: str):
@@ -21,14 +33,18 @@ def _read_line(prompt: str):
 
 
 def _prompt_board_size(default: int):
+    prompt = (
+        f"Board size ({MIN_BOARD_SIZE}-{MAX_BOARD_SIZE}) [{default}]: "
+    )
     while True:
-        raw = _read_line(f"Board size (at least {WIN_LENGTH}) [{default}]: ")
+        raw = _read_line(prompt)
         if raw is None:
             return None
 
         raw = raw.strip()
         if not raw:
-            return default
+            print("Please enter a whole number; empty input is not a size.")
+            continue
 
         try:
             n = int(raw)
@@ -37,9 +53,19 @@ def _prompt_board_size(default: int):
             continue
 
         try:
-            return GameState(n).board.n
-        except ValueError as exc:
+            return validate_board_size(n)
+        except (TypeError, ValueError) as exc:
             print(exc)
+
+
+def _ai_move(board, player):
+    """Load the adaptive AI only for the optional ``--ai`` mode.
+
+    The lazy import keeps the ``game`` package independent of ``ai`` at import
+    time while still letting the CLI use the same helper as the GUI.
+    """
+    module = importlib.import_module("ai.alpha_beta")
+    return module.find_best_move_adaptive(board, player)
 
 
 def _print_board(board) -> None:
@@ -75,8 +101,11 @@ def _parse_coordinates(raw: str):
 
 
 def main() -> None:
+    ai_mode = "--ai" in sys.argv[1:]
     print("Connect-6 terminal demo")
     print("Place six stones in a row. Black starts with 1 stone, then 2 per turn.")
+    if ai_mode:
+        print("AI mode: you are Black, the computer is White.")
     print("Commands: 'undo' removes the last stone, 'quit' exits.\n")
 
     default_size = GameState().board.n
@@ -92,6 +121,17 @@ def main() -> None:
             f"{_describe_player(game.current_player)} to move: "
             f"place {game.stones_left} stone(s)."
         )
+
+        if ai_mode and game.current_player == WHITE:
+            while not game.is_over() and game.stones_left > 0:
+                move = _ai_move(game.board.grid, game.current_player)
+                if move is None:
+                    break
+                try:
+                    game.play(*move)
+                except ValueError:
+                    break
+            continue
 
         raw = _read_line("Enter 'row col' (0-indexed), 'undo', or 'quit': ")
         if raw is None:
