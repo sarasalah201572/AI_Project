@@ -10,6 +10,15 @@ from dataclasses import dataclass
 from game.validation import validate_board_size
 
 
+# Defaults for the two-stone (per-turn) search used by Connect-6.
+# A turn places two stones, so the number of turn-moves is roughly the
+# square of the single-stone branching factor.  Keeping both limits small is
+# essential for plain Minimax.  The candidate *radius* is part of
+# ``SearchParams.candidate_radius`` above.
+PAIR_MAX_CANDIDATES = 8
+PAIR_MAX_PAIRS = 24
+
+
 @dataclass(frozen=True)
 class SearchParams:
     """Search settings for one board size."""

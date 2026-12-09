@@ -1,7 +1,15 @@
-"""Plain Minimax search with adaptive candidate generation."""
+"""Plain Minimax search with adaptive candidate generation.
+
+The module exposes two levels of API:
+
+* ``find_best_move`` / ``minimax`` -- the original one-stone-per-ply search
+  kept for the GUI and legacy tests.
+* ``find_best_move_pair`` / ``minimax_turn`` -- Connect-6 turn search where
+  each level places a pair of stones (except the opening single stone).
+"""
 
 from game.board import check_winner
-from ai.heuristics import evaluate_board
+from ai.heuristics import HEURISTIC_WIN_SCORE, evaluate_board, heuristic_1
 
 
 WIN_CANDIDATE_BONUS = 1_000_000
@@ -118,9 +126,13 @@ def minimax(
     stats=None,
     radius=1,
     max_candidates=None,
+    heuristic=None,
 ):
     if stats is not None:
         stats["nodes"] += 1
+
+    if heuristic is None:
+        heuristic = evaluate_board
 
     if last_move is not None:
         row, col, player = last_move
@@ -132,7 +144,7 @@ def minimax(
                 return -1000000 - depth
 
     if depth == 0:
-        return evaluate_board(board, ai_player)
+        return heuristic(board, ai_player)
 
     from ai.move_generator import ordered_moves
 
@@ -159,6 +171,7 @@ def minimax(
                 stats,
                 radius,
                 max_candidates,
+                heuristic,
             )
 
             board[row][col] = 0
@@ -183,6 +196,7 @@ def minimax(
                 stats,
                 radius,
                 max_candidates,
+                heuristic,
             )
 
             board[row][col] = 0
@@ -193,7 +207,8 @@ def minimax(
 
 
 def find_best_move(
-    board, ai_player, depth=2, stats=None, radius=None, max_candidates=None
+    board, ai_player, depth=2, stats=None, radius=None, max_candidates=None,
+    heuristic=None,
 ):
     if stats is None:
         stats = {"nodes": 0}
@@ -220,6 +235,7 @@ def find_best_move(
             stats,
             radius,
             max_candidates,
+            heuristic,
         )
 
         board[row][col] = 0
@@ -228,4 +244,196 @@ def find_best_move(
             best_score = score
             best_move = (row, col)
 
+    return best_move
+
+
+# ----------------------------------------------------------------------
+# Connect-6 turn search: one level == one turn == two stones
+# ----------------------------------------------------------------------
+def _grid(board):
+    """Return the raw nested list for a Board or plain grid."""
+    return board.grid if hasattr(board, "grid") else board
+
+
+def _terminal_score(winner, ai_player, depth):
+    """Score a finished line.  Positive when ``ai_player`` won."""
+    if winner == ai_player:
+        return HEURISTIC_WIN_SCORE + depth
+    return -HEURISTIC_WIN_SCORE - depth
+
+
+def minimax_turn(
+    board,
+    depth,
+    is_maximizing,
+    ai_player,
+    last_stones=None,
+    stats=None,
+    radius=1,
+    max_candidates=None,
+    max_pairs=None,
+    heuristic=None,
+):
+    """Plain Minimax where each recursion level is one Connect-6 turn.
+
+    ``depth`` is therefore counted in turns, not stones.  A turn places two
+    stones; the game ends immediately if either stone completes six in a
+    row.  A board with no stones gets the single-stone opening move.
+    """
+    grid = _grid(board)
+    if stats is not None:
+        stats["nodes"] += 1
+    if heuristic is None:
+        heuristic = heuristic_1
+
+    if last_stones:
+        for row, col, player in last_stones:
+            if check_winner(grid, row, col, player):
+                return _terminal_score(player, ai_player, depth)
+
+    if depth == 0:
+        return heuristic(grid, ai_player)
+
+    from ai.move_generator import (
+        apply_turn_move,
+        generate_turn_moves,
+        undo_turn_move,
+    )
+
+    player = ai_player if is_maximizing else 3 - ai_player
+    moves = generate_turn_moves(
+        grid,
+        player,
+        radius=radius,
+        max_candidates=max_candidates,
+        max_pairs=max_pairs,
+    )
+
+    if not moves:
+        return 0
+
+    if is_maximizing:
+        best_score = float("-inf")
+        for stones in moves:
+            placed = apply_turn_move(grid, stones, player)
+            try:
+                if placed and check_winner(grid, *placed[-1], player):
+                    score = _terminal_score(player, ai_player, depth)
+                else:
+                    score = minimax_turn(
+                        grid,
+                        depth - 1,
+                        False,
+                        ai_player,
+                        [(r, c, player) for r, c in placed],
+                        stats,
+                        radius,
+                        max_candidates,
+                        max_pairs,
+                        heuristic,
+                    )
+            finally:
+                undo_turn_move(grid, placed)
+            best_score = max(best_score, score)
+        return best_score
+
+    best_score = float("inf")
+    for stones in moves:
+        placed = apply_turn_move(grid, stones, player)
+        try:
+            if placed and check_winner(grid, *placed[-1], player):
+                score = _terminal_score(player, ai_player, depth)
+            else:
+                score = minimax_turn(
+                    grid,
+                    depth - 1,
+                    True,
+                    ai_player,
+                    [(r, c, player) for r, c in placed],
+                    stats,
+                    radius,
+                    max_candidates,
+                    max_pairs,
+                    heuristic,
+                )
+        finally:
+            undo_turn_move(grid, placed)
+        best_score = min(best_score, score)
+    return best_score
+
+
+def find_best_move_pair(
+    board,
+    ai_player,
+    depth=2,
+    stats=None,
+    radius=None,
+    max_candidates=None,
+    max_pairs=None,
+    heuristic=None,
+    return_score=False,
+):
+    """Return the best Connect-6 turn move for ``ai_player``.
+
+    The result is a tuple of stone coordinates: one stone on an empty board
+    (the opening move), otherwise two stones.  With ``return_score=True`` the
+    result is ``(move, score)``; this is used by the benchmarks and by the
+    Minimax/Alpha-Beta equivalence test.
+    """
+    if depth < 1:
+        raise ValueError("depth must be at least 1")
+    grid = _grid(board)
+    if stats is None:
+        stats = {"nodes": 0}
+    if radius is None:
+        radius = candidate_radius(len(grid))
+    if heuristic is None:
+        heuristic = heuristic_1
+
+    from ai.move_generator import (
+        apply_turn_move,
+        generate_turn_moves,
+        undo_turn_move,
+    )
+
+    moves = generate_turn_moves(
+        grid,
+        ai_player,
+        radius=radius,
+        max_candidates=max_candidates,
+        max_pairs=max_pairs,
+    )
+    if not moves:
+        return (None, None) if return_score else None
+
+    best_move = None
+    best_score = float("-inf")
+
+    for stones in moves:
+        placed = apply_turn_move(grid, stones, ai_player)
+        try:
+            if placed and check_winner(grid, *placed[-1], ai_player):
+                score = _terminal_score(ai_player, ai_player, depth)
+            else:
+                score = minimax_turn(
+                    grid,
+                    depth - 1,
+                    False,
+                    ai_player,
+                    [(r, c, ai_player) for r, c in placed],
+                    stats,
+                    radius,
+                    max_candidates,
+                    max_pairs,
+                    heuristic,
+                )
+        finally:
+            undo_turn_move(grid, placed)
+
+        if score > best_score:
+            best_score = score
+            best_move = stones
+
+    if return_score:
+        return best_move, best_score
     return best_move
