@@ -1,45 +1,66 @@
+from game.game_state import GameState
+from game.constants import WHITE
 from ai.minimax import find_best_move
+
+
+def create_game_with_board(board, current_player=WHITE):
+    game = GameState(len(board))
+    game.board.grid = [row[:] for row in board]
+    game.current_player = current_player
+    game.stones_left = 2
+    return game
 
 
 def test_ai_takes_winning_move():
     board = [[0] * 10 for _ in range(10)]
+    board[5][2:7] = [WHITE] * 5
 
-    board[5][2:7] = [2, 2, 2, 2, 2]
+    game = create_game_with_board(board)
 
-    move = find_best_move(board, ai_player=2, depth=2)
+    move = find_best_move(game, ai_player=WHITE, depth=2)
 
     assert move in [(5, 1), (5, 7)]
 
 
 def test_ai_blocks_opponent_winning_move():
     board = [[0] * 10 for _ in range(10)]
+    board[5][1:6] = [WHITE, 1, 1, 1, 1]
 
-    board[5][1:6] = [2, 1, 1, 1, 1]
+    game = create_game_with_board(board)
 
-    move = find_best_move(board, ai_player=2, depth=2)
+    first_move = find_best_move(game, ai_player=WHITE, depth=2)
 
-    assert move == (5, 6)
+    assert first_move is not None
+    game.play(*first_move)
+
+    # If the first move did not block, the AI must block
+    # with its second stone in the same turn.
+    if first_move != (5, 6):
+        second_move = find_best_move(game, ai_player=WHITE, depth=2)
+        assert second_move == (5, 6)
 
 
 def test_ai_does_not_change_board():
     board = [[0] * 10 for _ in range(10)]
-
     board[5][3] = 1
     board[5][4] = 2
 
-    original_board = [row[:] for row in board]
+    game = create_game_with_board(board)
+    original_board = [row[:] for row in game.board.grid]
 
-    find_best_move(board, ai_player=2, depth=2)
+    find_best_move(game, ai_player=WHITE, depth=2)
 
-    assert board == original_board
+    assert game.board.grid == original_board
 
 
 def test_ai_prioritizes_winning_move():
     board = [[0] * 10 for _ in range(10)]
 
-    board[2][2:7] = [2, 2, 2, 2, 2]
-    board[6][2:7] = [1, 1, 1, 1, 1]
+    board[2][2:7] = [WHITE] * 5
+    board[6][2:7] = [1] * 5
 
-    move = find_best_move(board, ai_player=2, depth=2)
+    game = create_game_with_board(board)
+
+    move = find_best_move(game, ai_player=WHITE, depth=2)
 
     assert move in [(2, 1), (2, 7)]

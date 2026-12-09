@@ -1,3 +1,4 @@
+
 """Small two-human terminal demo for Connect-6.
 
 Run from the directory that contains ``main.py``::
@@ -17,14 +18,13 @@ from .constants import (
     PLAYER_NAMES,
     SYMBOLS,
     WHITE,
-    WIN_LENGTH,
 )
 from .game_state import GameState
 from .validation import validate_board_size
 
 
 def _read_line(prompt: str):
-    """Read a line, returning ``None`` on end-of-input (Ctrl-D)."""
+    """Read a line, returning None on end-of-input (Ctrl-D)."""
     try:
         return input(prompt)
     except EOFError:
@@ -58,14 +58,10 @@ def _prompt_board_size(default: int):
             print(exc)
 
 
-def _ai_move(board, player):
-    """Load the adaptive AI only for the optional ``--ai`` mode.
-
-    The lazy import keeps the ``game`` package independent of ``ai`` at import
-    time while still letting the CLI use the same helper as the GUI.
-    """
+def _ai_move(game, player):
+    """Load the adaptive AI only for the optional --ai mode."""
     module = importlib.import_module("ai.alpha_beta")
-    return module.find_best_move_adaptive(board, player)
+    return module.find_best_move_adaptive(game, player)
 
 
 def _print_board(board) -> None:
@@ -77,7 +73,8 @@ def _print_board(board) -> None:
 
     for r in range(board.n):
         cells = " ".join(
-            f"{SYMBOLS[board.grid[r][c]]:>{width}}" for c in range(board.n)
+            f"{SYMBOLS[board.grid[r][c]]:>{width}}"
+            for c in range(board.n)
         )
         print(f"{r:>{width}} {cells}")
 
@@ -102,46 +99,69 @@ def _parse_coordinates(raw: str):
 
 def main() -> None:
     ai_mode = "--ai" in sys.argv[1:]
+
     print("Connect-6 terminal demo")
     print("Place six stones in a row. Black starts with 1 stone, then 2 per turn.")
+
     if ai_mode:
         print("AI mode: you are Black, the computer is White.")
+
     print("Commands: 'undo' removes the last stone, 'quit' exits.\n")
 
     default_size = GameState().board.n
     board_size = _prompt_board_size(default_size)
+
     if board_size is None:
         print("Goodbye.")
         return
+
     game = GameState(board_size)
 
     while not game.is_over():
         _print_board(game.board)
+
         print(
             f"{_describe_player(game.current_player)} to move: "
             f"place {game.stones_left} stone(s)."
         )
 
+        # AI plays all remaining stones in its turn.
         if ai_mode and game.current_player == WHITE:
-            while not game.is_over() and game.stones_left > 0:
-                move = _ai_move(game.board.grid, game.current_player)
+            while (
+                not game.is_over()
+                and game.current_player == WHITE
+            ):
+                move = _ai_move(game, game.current_player)
+
                 if move is None:
-                    break
+                    print("AI could not find a legal move.")
+                    return
+
                 try:
                     game.play(*move)
-                except ValueError:
-                    break
+                except ValueError as exc:
+                    print(f"AI returned an invalid move: {exc}")
+                    return
+
+                print(f"AI played: {move[0]} {move[1]}")
+
             continue
 
-        raw = _read_line("Enter 'row col' (0-indexed), 'undo', or 'quit': ")
+        raw = _read_line(
+            "Enter 'row col' (0-indexed), 'undo', or 'quit': "
+        )
+
         if raw is None:
             print("Goodbye.")
             return
+
         raw = raw.strip()
+
         if not raw:
             continue
 
         command = raw.lower()
+
         if command in {"q", "quit", "exit"}:
             print("Goodbye.")
             return
@@ -153,6 +173,7 @@ def main() -> None:
                 print("There are no moves to undo.")
             else:
                 print("Last stone removed.")
+
             continue
 
         try:
@@ -163,6 +184,7 @@ def main() -> None:
             continue
 
     _print_board(game.board)
+
     if game.winner is None:
         print("Draw - the board is full and nobody connected six.")
     else:

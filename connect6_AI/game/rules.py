@@ -1,10 +1,3 @@
-"""Win detection for Connect-6.
-
-Both functions accept a :class:`game.board.Board` or a plain nested list
-(``board[row][col]``) so they can also be used by the heuristic code that
-works directly on grids.
-"""
-
 from .constants import BLACK, DIRECTIONS, WHITE, WIN_LENGTH
 
 

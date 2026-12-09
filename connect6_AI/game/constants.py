@@ -1,27 +1,22 @@
-"""Shared constants for the Connect-6 game package.
-
-Coordinates are 0-indexed ``(row, column)`` pairs with ``(0, 0)`` at the
-top-left of the board.
-"""
+# Constants used in the game.
+# Board positions are written as (row, column), starting from (0, 0) at the top-left.
 
 EMPTY = 0
 BLACK = 1
 WHITE = 2
 
-#: Number of stones that must be connected to win.
+# Number of stones needed to win
 WIN_LENGTH = 6
 
-#: Smallest board that can contain a winning line.
+# Minimum and maximum board sizes
 MIN_BOARD_SIZE = WIN_LENGTH
-
-#: Largest board supported by the UI/search configuration.
 MAX_BOARD_SIZE = 30
 
-#: Board-side length used when the user does not choose one.
+# Default board size
 DEFAULT_BOARD_SIZE = 19
 
-#: The four axes on which a win can happen: horizontal, vertical and the two
-#: diagonals.  Each entry is ``(row_delta, column_delta)``.
+# Directions used to check for a winning line
+# (horizontal, vertical, and both diagonals)
 DIRECTIONS = [
     (0, 1),
     (1, 0),
@@ -29,11 +24,13 @@ DIRECTIONS = [
     (1, -1),
 ]
 
+# Player names
 PLAYER_NAMES = {
     BLACK: "Black",
     WHITE: "White",
 }
 
+# Symbols used to represent the board cells
 SYMBOLS = {
     EMPTY: ".",
     BLACK: "X",

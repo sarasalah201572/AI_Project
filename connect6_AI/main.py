@@ -1,5 +1,6 @@
+
 """Entry point: start the pygame GUI, or the terminal demo if unavailable."""
-# this is test comment 
+
 if __name__ == "__main__":
     try:
         from interface.game_screen import run_game
