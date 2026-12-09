@@ -1,3 +1,13 @@
+"""Board representation for Connect-6.
+
+The :class:`Board` class is the canonical board API.  The module also keeps
+the small functional helpers that the existing interface/tests use
+(``create_board``, ``make_move``, ``is_valid_move``, ``check_winner`` and
+``display_board``) so old callers keep working.
+
+Coordinates are 0-indexed ``(row, column)`` pairs, with ``(0, 0)`` at the
+top-left.
+"""
 
 from .constants import (
     BLACK,

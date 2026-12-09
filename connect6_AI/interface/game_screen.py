@@ -1,19 +1,16 @@
 
 import threading
-
 import pygame
-
+from ai.config import choose_depth
+from game.game_state import GameState
 from game.constants import (
-    BLACK,
-    WHITE,
     DEFAULT_BOARD_SIZE,
     MAX_BOARD_SIZE,
     MIN_BOARD_SIZE,
+    WHITE as WHITE_PLAYER,
 )
-from game.game_state import GameState
 from game.validation import validate_board_size
 from ai.alpha_beta import find_best_move_adaptive
-from ai.config import choose_depth  # re-exported for existing callers
 
 
 WIDTH = 800
@@ -23,8 +20,8 @@ BOARD_SIZES = [10, 15, DEFAULT_BOARD_SIZE]
 
 BACKGROUND = (222, 184, 135)
 LINE_COLOR = (70, 45, 25)
-BLACK_COLOR = (20, 20, 20)
-WHITE_COLOR = (245, 245, 245)
+BLACK = (20, 20, 20)
+WHITE = (245, 245, 245)
 
 
 DIGIT_KEYS = {
@@ -46,7 +43,6 @@ def choose_board_size(screen):
     font = pygame.font.SysFont(None, 48)
     button_font = pygame.font.SysFont(None, 36)
     small_font = pygame.font.SysFont(None, 24)
-
     message = ""
     custom_active = False
     custom_text = ""
@@ -54,7 +50,7 @@ def choose_board_size(screen):
     while True:
         screen.fill(BACKGROUND)
 
-        title = font.render("Choose Board Size", True, BLACK_COLOR)
+        title = font.render("Choose Board Size", True, BLACK)
         screen.blit(
             title,
             (WIDTH // 2 - title.get_width() // 2, 180)
@@ -82,7 +78,9 @@ def choose_board_size(screen):
             )
 
             text = button_font.render(
-                f"{size} x {size}", True, WHITE_COLOR
+                f"{size} x {size}",
+                True,
+                WHITE
             )
 
             screen.blit(
@@ -104,7 +102,7 @@ def choose_board_size(screen):
 
         pygame.draw.rect(
             screen,
-            WHITE_COLOR if custom_active else LINE_COLOR,
+            WHITE if custom_active else LINE_COLOR,
             custom_rect,
             border_radius=10,
         )
@@ -114,9 +112,7 @@ def choose_board_size(screen):
 
         label = f"Custom: {custom_text}_" if custom_active else "Custom"
         custom_label = button_font.render(
-            label,
-            True,
-            LINE_COLOR if custom_active else WHITE_COLOR
+            label, True, LINE_COLOR if custom_active else WHITE
         )
 
         screen.blit(
@@ -199,16 +195,16 @@ def choose_board_size(screen):
                     message = ""
 
 
-def draw_board(
-    screen,
-    board,
-    current_player,
-    winner,
-    cell_size,
-    margin,
-    stones_left,
-    status_message=""
-):
+def get_restart_button():
+    return pygame.Rect(
+        WIDTH // 2 - 90,
+        HEIGHT - 65,
+        180,
+        45
+    )
+
+
+def draw_board(screen, board, current_player, winner, cell_size, margin):
     screen.fill(BACKGROUND)
 
     size = len(board)
@@ -216,14 +212,12 @@ def draw_board(
 
     if winner:
         message = f"Player {winner} Wins!"
-    elif status_message:
-        message = status_message
-    elif current_player == WHITE:
-        message = f"Computer's Turn - {stones_left} stone(s) left"
+    elif current_player == WHITE_PLAYER:
+        message = "Computer is thinking..."
     else:
-        message = f"Your Turn - {stones_left} stone(s) left"
+        message = "Your Turn"
 
-    text = font.render(message, True, BLACK_COLOR)
+    text = font.render(message, True, BLACK)
     screen.blit(
         text,
         (WIDTH // 2 - text.get_width() // 2, 25)
@@ -252,10 +246,7 @@ def draw_board(
                 x = margin + col * cell_size
                 y = margin + row * cell_size
 
-                color = (
-                    BLACK_COLOR if board[row][col] == BLACK
-                    else WHITE_COLOR
-                )
+                color = BLACK if board[row][col] == 1 else WHITE
 
                 pygame.draw.circle(
                     screen,
@@ -272,6 +263,27 @@ def draw_board(
                     1
                 )
 
+    if winner:
+        restart_button = get_restart_button()
+
+        pygame.draw.rect(
+            screen,
+            (70, 130, 180),
+            restart_button,
+            border_radius=10
+        )
+
+        restart_font = pygame.font.SysFont(None, 30)
+        restart_text = restart_font.render("Restart", True, WHITE)
+
+        screen.blit(
+            restart_text,
+            (
+                restart_button.centerx - restart_text.get_width() // 2,
+                restart_button.centery - restart_text.get_height() // 2
+            )
+        )
+
 
 def run_game():
     pygame.init()
@@ -285,7 +297,8 @@ def run_game():
         pygame.quit()
         return
 
-    game = GameState(validate_board_size(board_size))
+    game_state = GameState(validate_board_size(board_size))
+    board = game_state.board
 
     margin = 100
     available_space = WIDTH - 2 * margin
@@ -298,34 +311,51 @@ def run_game():
     ai_start_time = 0
     ai_result = {}
     ai_thread = None
-
     min_visual_delay = 150
-    status_message = ""
 
     def start_ai_search():
-        snapshot = game.copy()
+        snapshot = game_state.copy()
 
         def worker():
             try:
-                move = find_best_move_adaptive(snapshot, WHITE)
-                ai_result["move"] = move
+                ai_result["move"] = find_best_move_adaptive(
+                    snapshot, WHITE_PLAYER
+                )
             except Exception as exc:
                 ai_result["error"] = str(exc)
+                ai_result["move"] = None
 
         return threading.Thread(target=worker, daemon=True)
 
     while running:
-
         for event in pygame.event.get():
-
             if event.type == pygame.QUIT:
                 running = False
+                continue
 
             if (
                 event.type == pygame.MOUSEBUTTONDOWN
                 and event.button == 1
-                and not game.is_over()
-                and game.current_player == BLACK
+                and game_state.winner is not None
+                and get_restart_button().collidepoint(event.pos)
+            ):
+                game_state = GameState(board_size)
+                board = game_state.board
+
+                ai_thinking = False
+                ai_result.clear()
+
+                if ai_thread is not None:
+                    ai_thread.join(0)
+                    ai_thread = None
+
+                continue
+
+            if (
+                event.type == pygame.MOUSEBUTTONDOWN
+                and event.button == 1
+                and game_state.winner is None
+                and game_state.current_player == 1
                 and not ai_thinking
             ):
                 mouse_x, mouse_y = event.pos
@@ -334,7 +364,6 @@ def run_game():
                 row = round((mouse_y - margin) / cell_size)
 
                 if 0 <= row < board_size and 0 <= col < board_size:
-
                     x = margin + col * cell_size
                     y = margin + row * cell_size
 
@@ -343,86 +372,72 @@ def run_game():
                         and abs(mouse_y - y) <= cell_size // 2
                     ):
                         try:
-                            game.play(row, col)
-                            status_message = ""
-                            print(f"Player placed a stone at ({row}, {col})")
+                            game_state.play(row, col)
 
-                        except ValueError as exc:
-                            print(f"Invalid move: {exc}")
+                            if (
+                                game_state.current_player == WHITE_PLAYER
+                                and game_state.winner is None
+                            ):
+                                ai_thinking = True
+                                ai_start_time = pygame.time.get_ticks()
+                                ai_result.clear()
+                                ai_thread = start_ai_search()
+                                ai_thread.start()
 
-                        if (
-                            not game.is_over()
-                            and game.current_player == WHITE
-                        ):
-                            ai_thinking = True
-                            ai_start_time = pygame.time.get_ticks()
-                            ai_result.clear()
-
-                            ai_thread = start_ai_search()
-                            ai_thread.start()
+                        except ValueError:
+                            pass
 
         if (
             ai_thinking
-            and ai_result
+            and "move" in ai_result
             and pygame.time.get_ticks() - ai_start_time >= min_visual_delay
         ):
+            ai_move = ai_result["move"]
+            move_played = False
 
-            if "error" in ai_result:
-                status_message = f"AI Error: {ai_result['error']}"
-                print(status_message)
-                ai_thinking = False
+            if ai_move is not None:
+                ai_row, ai_col = ai_move
 
-            else:
-                ai_move = ai_result.get("move")
+                try:
+                    game_state.play(ai_row, ai_col)
+                    move_played = True
+                except ValueError:
+                    pass
 
-                if ai_move is not None and not game.is_over():
-                    try:
-                        game.play(*ai_move)
-                        status_message = ""
-                        print(f"AI placed a stone at {ai_move}")
-
-                    except ValueError as exc:
-                        status_message = f"Invalid AI move: {exc}"
-                        print(status_message)
-                        ai_thinking = False
-
-                else:
-                    ai_thinking = False
-                    status_message = "AI could not find a move."
-
-                if (
-                    ai_thinking
-                    and not game.is_over()
-                    and game.current_player == WHITE
-                ):
-                    ai_result.clear()
-                    ai_start_time = pygame.time.get_ticks()
-
-                    ai_thread = start_ai_search()
-                    ai_thread.start()
-
-                else:
-                    ai_thinking = False
+            ai_thinking = False
 
             if ai_thread is not None:
                 ai_thread.join(0)
                 ai_thread = None
 
-        if game.is_over() and game.winner is None:
-            status_message = "Draw - Board is full!"
+            if (
+                move_played
+                and game_state.current_player == WHITE_PLAYER
+                and game_state.winner is None
+            ):
+                ai_thinking = True
+                ai_start_time = pygame.time.get_ticks()
+                ai_result.clear()
+                ai_thread = start_ai_search()
+                ai_thread.start()
+
+            elif ai_result.get("error"):
+                print("AI search error:", ai_result["error"])
 
         draw_board(
             screen,
-            game.board.grid,
-            game.current_player,
-            game.winner,
+            board,
+            game_state.current_player,
+            game_state.winner,
             cell_size,
             margin,
-            game.stones_left,
-            status_message,
         )
 
         pygame.display.flip()
         clock.tick(60)
 
     pygame.quit()
+
+
+
+

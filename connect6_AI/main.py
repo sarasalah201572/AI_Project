@@ -20,3 +20,4 @@ if __name__ == "__main__":
             from game.cli import main as cli_main
 
             cli_main()
+
