@@ -1,4 +1,3 @@
-
 import copy
 import time
 
@@ -25,7 +24,6 @@ def grid(n):
 
 
 def make_game(board, current_player=WHITE):
-    """Convert a raw grid into a valid GameState for AI search."""
     game = GameState(len(board))
     game.board.grid = [row[:] for row in board]
     game.board.stone_count = sum(
@@ -37,7 +35,6 @@ def make_game(board, current_player=WHITE):
 
 
 def row_of_five(n, player, row=None):
-    """Return a board with five player stones in one middle row."""
     board = grid(n)
     r = n // 2 if row is None else row
     start = (n - 5) // 2
@@ -49,7 +46,6 @@ def row_of_five(n, player, row=None):
 
 
 def row_endings(n, row=None):
-    """Legal cells immediately outside a centred five-stone group."""
     r = n // 2 if row is None else row
     start = (n - 5) // 2
 
@@ -59,10 +55,6 @@ def row_endings(n, row=None):
         if 0 <= col < n
     ]
 
-
-# ----------------------------------------------------------------------
-# Central configuration and validation
-# ----------------------------------------------------------------------
 
 def test_central_constants():
     assert WIN_LENGTH == 6
@@ -115,10 +107,6 @@ def test_cli_prompt_reprompts_on_invalid_input(monkeypatch):
     assert _prompt_board_size(DEFAULT_BOARD_SIZE) == 10
     assert list(answers) == []
 
-
-# ----------------------------------------------------------------------
-# Adaptive parameters
-# ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("n", range(MIN_BOARD_SIZE, MAX_BOARD_SIZE + 1))
 def test_search_params_are_usable_at_every_size(n):
@@ -184,10 +172,6 @@ def test_get_search_params_rejects_invalid_types(n):
 def test_choose_depth_matches_config(n):
     assert choose_depth(n) == get_search_params(n).depth
 
-
-# ----------------------------------------------------------------------
-# Move generation
-# ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("n", [10, 9])
 def test_empty_board_returns_only_the_center(n):
@@ -273,10 +257,6 @@ def test_board_with_one_empty_cell_returns_that_cell():
     game = make_game(board)
     assert find_best_move_adaptive(game, WHITE) == (3, 3)
 
-
-# ----------------------------------------------------------------------
-# Behaviour at every supported representative size
-# ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("n", [6, 8, 10, 15, 19, 25])
 def test_adaptive_ai_takes_a_winning_move(n):
@@ -402,10 +382,6 @@ def test_adaptive_search_does_not_mutate_the_board():
     assert game.board.grid == original
 
 
-# ----------------------------------------------------------------------
-# GUI custom-size input
-# ----------------------------------------------------------------------
-
 class _DummyFont:
     def __init__(self, rendered):
         self.rendered = rendered
@@ -417,7 +393,6 @@ class _DummyFont:
 
 @pytest.fixture
 def gui_events(monkeypatch):
-    """Run choose_board_size without a real display or font subsystem."""
     from interface import game_screen
 
     rendered = []

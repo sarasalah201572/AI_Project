@@ -6,12 +6,11 @@ from ai.heuristics import evaluate_board
 from ai.minimax import candidate_radius
 from ai.move_generator import ordered_moves
 
-
 WIN_SCORE = 1_000_000_000
 
 
 class SearchTimeout(Exception):
-    """Raised when the search exceeds its time limit."""
+    pass
 
 
 def alpha_beta(
@@ -26,8 +25,6 @@ def alpha_beta(
     heuristic=evaluate_board,
     deadline=None,
 ):
-    """Evaluate a GameState using Alpha-Beta pruning."""
-
     if stats is not None:
         stats["nodes"] += 1
 
@@ -131,8 +128,6 @@ def find_best_move_alpha_beta(
     heuristic=evaluate_board,
     time_limit=None,
 ):
-    """Find the best move using Alpha-Beta pruning."""
-
     if not isinstance(game, GameState):
         raise TypeError("game must be a GameState instance")
 
@@ -198,19 +193,16 @@ def iterative_deepening(
     heuristic=evaluate_board,
     time_limit=2.0,
 ):
-    """Search progressively deeper until the time limit is reached."""
-
     if not isinstance(game, GameState):
         raise TypeError("game must be a GameState instance")
 
     if stats is None:
         stats = {"nodes": 0}
 
-    start_time = time.time()
-    deadline = start_time + time_limit
-
+    deadline = time.time() + time_limit
     best_move = None
 
+    # try depth 1, then 2, ... until time is over
     for depth in range(1, max_depth + 1):
         if time.time() >= deadline:
             break
@@ -242,8 +234,6 @@ def find_best_move_adaptive(
     stats=None,
     heuristic=evaluate_board,
 ):
-    """Choose search settings according to the board size."""
-
     if not isinstance(game, GameState):
         raise TypeError("game must be a GameState instance")
 
@@ -259,3 +249,4 @@ def find_best_move_adaptive(
         heuristic=heuristic,
         time_limit=params.time_limit,
     )
+

@@ -16,7 +16,5 @@ from interface.game_screen import choose_depth
     ],
 )
 def test_choose_depth(n, expected):
-    # Intentional change: depth now follows the adaptive get_search_params
-    # policy instead of the old GUI-only 10/15 breakpoint table.
     assert choose_depth(n) == expected
     assert choose_depth(n) == config_choose_depth(n)

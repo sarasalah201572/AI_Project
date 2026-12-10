@@ -2,16 +2,28 @@ from game.constants import BLACK, WHITE
 from game.game_state import GameState
 from ai.heuristics import evaluate_board
 
-
 WIN_SCORE = 1_000_000_000
 
+
 def candidate_radius(size):
-    """Use a wider candidate neighbourhood on small boards."""
-    return 2 if size <= 10 else 1
+    if size <= 10:
+        return 2
+    return 1
+
+
+def count_neighbors(board, row, col):
+    size = len(board)
+    count = 0
+
+    for r in range(max(0, row - 1), min(size, row + 2)):
+        for c in range(max(0, col - 1), min(size, col + 2)):
+            if board[r][c] != 0:
+                count += 1
+
+    return count
+
 
 def get_valid_moves(board, radius=1, max_candidates=None):
-    """Generate empty cells near existing stones."""
-
     if radius < 1:
         raise ValueError("radius must be at least 1")
 
@@ -19,53 +31,37 @@ def get_valid_moves(board, radius=1, max_candidates=None):
         raise ValueError("max_candidates must be positive")
 
     size = len(board)
-    occupied = [
-        (r, c)
-        for r in range(size)
-        for c in range(size)
-        if board[r][c] != 0
-    ]
 
-    if not occupied:
+    occupied = []
+    for r in range(size):
+        for c in range(size):
+            if board[r][c] != 0:
+                occupied.append((r, c))
+
+    # empty board: play in the center
+    if len(occupied) == 0:
         center = size // 2
         return [(center, center)]
 
+    # empty cells near the stones
     candidates = set()
-
     for row, col in occupied:
         for dr in range(-radius, radius + 1):
             for dc in range(-radius, radius + 1):
                 r = row + dr
                 c = col + dc
-
-                if (
-                    0 <= r < size
-                    and 0 <= c < size
-                    and board[r][c] == 0
-                ):
+                if 0 <= r < size and 0 <= c < size and board[r][c] == 0:
                     candidates.add((r, c))
 
-    if not candidates:
-        candidates = {
-            (r, c)
-            for r in range(size)
-            for c in range(size)
-            if board[r][c] == 0
-        }
+    # if nothing found, use all empty cells
+    if len(candidates) == 0:
+        for r in range(size):
+            for c in range(size):
+                if board[r][c] == 0:
+                    candidates.add((r, c))
 
-    def proximity(move):
-        row, col = move
-        return sum(
-            1
-            for r in range(max(0, row - 1), min(size, row + 2))
-            for c in range(max(0, col - 1), min(size, col + 2))
-            if board[r][c] != 0
-        )
-
-    ordered = sorted(
-        candidates,
-        key=lambda move: (-proximity(move), move[0], move[1]),
-    )
+    ordered = list(candidates)
+    ordered.sort(key=lambda move: (-count_neighbors(board, move[0], move[1]), move[0], move[1]))
 
     if max_candidates is not None:
         ordered = ordered[:max_candidates]
@@ -79,14 +75,13 @@ def _get_grid(game):
 
 def _get_moves(game, radius, max_candidates):
     from ai.move_generator import ordered_moves
-    moves = ordered_moves(
+
+    return ordered_moves(
         _get_grid(game),
         game.current_player,
         radius=radius,
         max_candidates=max_candidates,
     )
-
-    return moves
 
 
 def minimax(
@@ -98,7 +93,6 @@ def minimax(
     max_candidates=None,
     heuristic=evaluate_board,
 ):
-    """Return the best evaluation for the current game state."""
     if stats is not None:
         stats["nodes"] += 1
 
@@ -161,7 +155,6 @@ def find_best_move(
     max_candidates=None,
     heuristic=evaluate_board,
 ):
-    """Find the best move for the AI using Minimax."""
     if not isinstance(game, GameState):
         raise TypeError("game must be a GameState instance")
 

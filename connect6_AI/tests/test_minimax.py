@@ -33,8 +33,6 @@ def test_ai_blocks_opponent_winning_move():
     assert first_move is not None
     game.play(*first_move)
 
-    # If the first move did not block, the AI must block
-    # with its second stone in the same turn.
     if first_move != (5, 6):
         second_move = find_best_move(game, ai_player=WHITE, depth=2)
         assert second_move == (5, 6)

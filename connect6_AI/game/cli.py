@@ -1,30 +1,12 @@
-
-"""Small two-human terminal demo for Connect-6.
-
-Run from the directory that contains ``main.py``::
-
-    python -m game.cli
-
-Coordinates are 0-indexed: the top-left cell is ``0 0``.
-"""
-
 import importlib
 import sys
 
-from .constants import (
-    BLACK,
-    MAX_BOARD_SIZE,
-    MIN_BOARD_SIZE,
-    PLAYER_NAMES,
-    SYMBOLS,
-    WHITE,
-)
+from .constants import BLACK, MAX_BOARD_SIZE, MIN_BOARD_SIZE, PLAYER_NAMES, SYMBOLS, WHITE
 from .game_state import GameState
 from .validation import validate_board_size
 
 
-def _read_line(prompt: str):
-    """Read a line, returning None on end-of-input (Ctrl-D)."""
+def _read_line(prompt):
     try:
         return input(prompt)
     except EOFError:
@@ -32,16 +14,17 @@ def _read_line(prompt: str):
         return None
 
 
-def _prompt_board_size(default: int):
-    prompt = (
-        f"Board size ({MIN_BOARD_SIZE}-{MAX_BOARD_SIZE}) [{default}]: "
-    )
+def _prompt_board_size(default):
+    prompt = f"Board size ({MIN_BOARD_SIZE}-{MAX_BOARD_SIZE}) [{default}]: "
+
     while True:
         raw = _read_line(prompt)
+
         if raw is None:
             return None
 
         raw = raw.strip()
+
         if not raw:
             print("Please enter a whole number; empty input is not a size.")
             continue
@@ -59,45 +42,48 @@ def _prompt_board_size(default: int):
 
 
 def _ai_move(game, player):
-    """Load the adaptive AI only for the optional --ai mode."""
     module = importlib.import_module("ai.alpha_beta")
     return module.find_best_move_adaptive(game, player)
 
 
-def _print_board(board) -> None:
+def _print_board(board):
     width = len(str(board.n - 1))
-    header = " " * (width + 1) + " ".join(
-        f"{c:>{width}}" for c in range(board.n)
-    )
-    print(header)
+    header = " " * (width + 1)
+
+    for c in range(board.n):
+        header += f"{c:>{width}} "
+    print(header.rstrip())
 
     for r in range(board.n):
-        cells = " ".join(
-            f"{SYMBOLS[board.grid[r][c]]:>{width}}"
-            for c in range(board.n)
-        )
-        print(f"{r:>{width}} {cells}")
+        cells = []
+
+        for c in range(board.n):
+            cells.append(f"{SYMBOLS[board.grid[r][c]]:>{width}}")
+
+        print(f"{r:>{width}} {' '.join(cells)}")
 
 
-def _describe_player(player: int) -> str:
+def _describe_player(player):
     symbol = SYMBOLS[player]
     return f"{PLAYER_NAMES[player]} ({symbol})"
 
 
-def _parse_coordinates(raw: str):
+def _parse_coordinates(raw):
     parts = raw.replace(",", " ").split()
+
     if len(parts) != 2:
         raise ValueError("enter exactly two integers, for example: 9 9")
 
     try:
-        r, c = (int(part) for part in parts)
+        r = int(parts[0])
+        c = int(parts[1])
     except ValueError:
         raise ValueError("coordinates must be whole numbers") from None
 
     return r, c
 
 
-def main() -> None:
+def main():
     ai_mode = "--ai" in sys.argv[1:]
 
     print("Connect-6 terminal demo")
@@ -125,12 +111,8 @@ def main() -> None:
             f"place {game.stones_left} stone(s)."
         )
 
-        # AI plays all remaining stones in its turn.
         if ai_mode and game.current_player == WHITE:
-            while (
-                not game.is_over()
-                and game.current_player == WHITE
-            ):
+            while not game.is_over() and game.current_player == WHITE:
                 move = _ai_move(game, game.current_player)
 
                 if move is None:
@@ -147,9 +129,7 @@ def main() -> None:
 
             continue
 
-        raw = _read_line(
-            "Enter 'row col' (0-indexed), 'undo', or 'quit': "
-        )
+        raw = _read_line("Enter 'row col' (0-indexed), 'undo', or 'quit': ")
 
         if raw is None:
             print("Goodbye.")
@@ -162,11 +142,11 @@ def main() -> None:
 
         command = raw.lower()
 
-        if command in {"q", "quit", "exit"}:
+        if command in ("q", "quit", "exit"):
             print("Goodbye.")
             return
 
-        if command in {"u", "undo"}:
+        if command in ("u", "undo"):
             try:
                 game.undo()
             except IndexError:

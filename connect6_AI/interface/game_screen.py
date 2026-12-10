@@ -1,4 +1,3 @@
-
 import threading
 import pygame
 from ai.config import choose_depth
@@ -12,7 +11,6 @@ from game.constants import (
 from game.validation import validate_board_size
 from ai.alpha_beta import find_best_move_adaptive
 
-
 WIDTH = 800
 HEIGHT = 800
 
@@ -23,19 +21,17 @@ LINE_COLOR = (70, 45, 25)
 BLACK = (20, 20, 20)
 WHITE = (245, 245, 245)
 
-
-DIGIT_KEYS = {
-    getattr(pygame, f"K_{digit}"): str(digit) for digit in range(10)
-}
-DIGIT_KEYS.update(
-    {getattr(pygame, f"K_KP{digit}"): str(digit) for digit in range(10)}
-)
+# map keyboard keys to digits
+DIGIT_KEYS = {}
+for digit in range(10):
+    DIGIT_KEYS[getattr(pygame, "K_" + str(digit))] = str(digit)
+    DIGIT_KEYS[getattr(pygame, "K_KP" + str(digit))] = str(digit)
 
 
 def _event_digit(event):
-    unicode = getattr(event, "unicode", "") or ""
-    if len(unicode) == 1 and unicode in "0123456789":
-        return unicode
+    text = getattr(event, "unicode", "") or ""
+    if len(text) == 1 and text in "0123456789":
+        return text
     return DIGIT_KEYS.get(getattr(event, "key", None))
 
 
@@ -51,98 +47,66 @@ def choose_board_size(screen):
         screen.fill(BACKGROUND)
 
         title = font.render("Choose Board Size", True, BLACK)
-        screen.blit(
-            title,
-            (WIDTH // 2 - title.get_width() // 2, 180)
-        )
+        screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 180))
 
         if message:
             warning = button_font.render(message, True, LINE_COLOR)
-            screen.blit(
-                warning,
-                (WIDTH // 2 - warning.get_width() // 2, 220)
-            )
+            screen.blit(warning, (WIDTH // 2 - warning.get_width() // 2, 220))
 
+        # size buttons
         buttons = []
+        for i in range(len(BOARD_SIZES)):
+            size = BOARD_SIZES[i]
+            rect = pygame.Rect(WIDTH // 2 - 100, 280 + i * 100, 200, 65)
+            pygame.draw.rect(screen, LINE_COLOR, rect, border_radius=10)
 
-        for i, size in enumerate(BOARD_SIZES):
-            rect = pygame.Rect(
-                WIDTH // 2 - 100,
-                280 + i * 100,
-                200,
-                65
-            )
-
-            pygame.draw.rect(
-                screen, LINE_COLOR, rect, border_radius=10
-            )
-
-            text = button_font.render(
-                f"{size} x {size}",
-                True,
-                WHITE
-            )
-
+            text = button_font.render(str(size) + " x " + str(size), True, WHITE)
             screen.blit(
                 text,
                 (
                     rect.centerx - text.get_width() // 2,
-                    rect.centery - text.get_height() // 2
-                )
+                    rect.centery - text.get_height() // 2,
+                ),
             )
 
             buttons.append((rect, size))
 
-        custom_rect = pygame.Rect(
-            WIDTH // 2 - 100,
-            280 + len(BOARD_SIZES) * 100,
-            200,
-            65
-        )
+        # custom size button
+        custom_rect = pygame.Rect(WIDTH // 2 - 100, 280 + len(BOARD_SIZES) * 100, 200, 65)
 
-        pygame.draw.rect(
-            screen,
-            WHITE if custom_active else LINE_COLOR,
-            custom_rect,
-            border_radius=10,
-        )
-        pygame.draw.rect(
-            screen, LINE_COLOR, custom_rect, 2, border_radius=10
-        )
+        if custom_active:
+            button_color = WHITE
+            label = "Custom: " + custom_text + "_"
+            label_color = LINE_COLOR
+        else:
+            button_color = LINE_COLOR
+            label = "Custom"
+            label_color = WHITE
 
-        label = f"Custom: {custom_text}_" if custom_active else "Custom"
-        custom_label = button_font.render(
-            label, True, LINE_COLOR if custom_active else WHITE
-        )
+        pygame.draw.rect(screen, button_color, custom_rect, border_radius=10)
+        pygame.draw.rect(screen, LINE_COLOR, custom_rect, 2, border_radius=10)
 
+        custom_label = button_font.render(label, True, label_color)
         screen.blit(
             custom_label,
             (
                 custom_rect.centerx - custom_label.get_width() // 2,
-                custom_rect.centery - custom_label.get_height() // 2
-            )
+                custom_rect.centery - custom_label.get_height() // 2,
+            ),
         )
 
         if custom_active:
             prompt = small_font.render(
-                "Type digits, Enter to confirm, Esc to cancel",
-                True,
-                LINE_COLOR,
+                "Type digits, Enter to confirm, Esc to cancel", True, LINE_COLOR
             )
-            screen.blit(
-                prompt,
-                (WIDTH // 2 - prompt.get_width() // 2, 700)
-            )
+            screen.blit(prompt, (WIDTH // 2 - prompt.get_width() // 2, 700))
         else:
             hint = button_font.render(
-                f"Allowed: {MIN_BOARD_SIZE}-{MAX_BOARD_SIZE}",
+                "Allowed: " + str(MIN_BOARD_SIZE) + "-" + str(MAX_BOARD_SIZE),
                 True,
                 LINE_COLOR,
             )
-            screen.blit(
-                hint,
-                (WIDTH // 2 - hint.get_width() // 2, 665)
-            )
+            screen.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 665))
 
         pygame.display.flip()
 
@@ -151,20 +115,25 @@ def choose_board_size(screen):
                 return None
 
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                clicked_button = False
+
                 for rect, size in buttons:
                     if rect.collidepoint(event.pos):
+                        clicked_button = True
                         try:
                             return validate_board_size(size)
-                        except (TypeError, ValueError) as exc:
-                            message = str(exc)
+                        except (TypeError, ValueError) as error:
+                            message = str(error)
                             custom_active = False
                         break
-                else:
+
+                if not clicked_button:
                     if custom_rect.collidepoint(event.pos):
                         custom_active = True
                         custom_text = ""
                         message = ""
 
+            # keyboard is only used for the custom size
             if not custom_active or event.type != pygame.KEYDOWN:
                 continue
 
@@ -179,14 +148,14 @@ def choose_board_size(screen):
                 custom_text = custom_text[:-1]
                 message = ""
 
-            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                if not custom_text:
+            elif key == pygame.K_RETURN or key == pygame.K_KP_ENTER:
+                if custom_text == "":
                     message = "Enter a board size"
                 else:
                     try:
                         return validate_board_size(int(custom_text))
-                    except (TypeError, ValueError) as exc:
-                        message = str(exc)
+                    except (TypeError, ValueError) as error:
+                        message = str(error)
 
             else:
                 digit = _event_digit(event)
@@ -196,12 +165,7 @@ def choose_board_size(screen):
 
 
 def get_restart_button():
-    return pygame.Rect(
-        WIDTH // 2 - 90,
-        HEIGHT - 65,
-        180,
-        45
-    )
+    return pygame.Rect(WIDTH // 2 - 90, HEIGHT - 65, 180, 45)
 
 
 def draw_board(screen, board, current_player, winner, cell_size, margin):
@@ -211,77 +175,52 @@ def draw_board(screen, board, current_player, winner, cell_size, margin):
     font = pygame.font.SysFont(None, 32)
 
     if winner:
-        message = f"Player {winner} Wins!"
+        message = "Player " + str(winner) + " Wins!"
     elif current_player == WHITE_PLAYER:
         message = "Computer is thinking..."
     else:
         message = "Your Turn"
 
     text = font.render(message, True, BLACK)
-    screen.blit(
-        text,
-        (WIDTH // 2 - text.get_width() // 2, 25)
-    )
+    screen.blit(text, (WIDTH // 2 - text.get_width() // 2, 25))
 
+    # grid lines
     board_end = margin + (size - 1) * cell_size
 
     for i in range(size):
         position = margin + i * cell_size
+        pygame.draw.line(screen, LINE_COLOR, (margin, position), (board_end, position), 2)
+        pygame.draw.line(screen, LINE_COLOR, (position, margin), (position, board_end), 2)
 
-        pygame.draw.line(
-            screen, LINE_COLOR,
-            (margin, position),
-            (board_end, position), 2
-        )
-
-        pygame.draw.line(
-            screen, LINE_COLOR,
-            (position, margin),
-            (position, board_end), 2
-        )
-
+    # stones
     for row in range(size):
         for col in range(size):
             if board[row][col] != 0:
                 x = margin + col * cell_size
                 y = margin + row * cell_size
 
-                color = BLACK if board[row][col] == 1 else WHITE
+                if board[row][col] == 1:
+                    color = BLACK
+                else:
+                    color = WHITE
 
-                pygame.draw.circle(
-                    screen,
-                    color,
-                    (x, y),
-                    max(3, cell_size // 2 - 2)
-                )
+                radius = max(3, cell_size // 2 - 2)
+                pygame.draw.circle(screen, color, (x, y), radius)
+                pygame.draw.circle(screen, LINE_COLOR, (x, y), radius, 1)
 
-                pygame.draw.circle(
-                    screen,
-                    LINE_COLOR,
-                    (x, y),
-                    max(3, cell_size // 2 - 2),
-                    1
-                )
-
+    # restart button when the game is over
     if winner:
         restart_button = get_restart_button()
-
-        pygame.draw.rect(
-            screen,
-            (70, 130, 180),
-            restart_button,
-            border_radius=10
-        )
+        pygame.draw.rect(screen, (70, 130, 180), restart_button, border_radius=10)
 
         restart_font = pygame.font.SysFont(None, 30)
         restart_text = restart_font.render("Restart", True, WHITE)
-
         screen.blit(
             restart_text,
             (
                 restart_button.centerx - restart_text.get_width() // 2,
-                restart_button.centery - restart_text.get_height() // 2
-            )
+                restart_button.centery - restart_text.get_height() // 2,
+            ),
         )
 
 
@@ -314,15 +253,14 @@ def run_game():
     min_visual_delay = 150
 
     def start_ai_search():
+        # the AI works on a copy so the real game is not touched
         snapshot = game_state.copy()
 
         def worker():
             try:
-                ai_result["move"] = find_best_move_adaptive(
-                    snapshot, WHITE_PLAYER
-                )
-            except Exception as exc:
-                ai_result["error"] = str(exc)
+                ai_result["move"] = find_best_move_adaptive(snapshot, WHITE_PLAYER)
+            except Exception as error:
+                ai_result["error"] = str(error)
                 ai_result["move"] = None
 
         return threading.Thread(target=worker, daemon=True)
@@ -333,6 +271,7 @@ def run_game():
                 running = False
                 continue
 
+            # restart button
             if (
                 event.type == pygame.MOUSEBUTTONDOWN
                 and event.button == 1
@@ -351,6 +290,7 @@ def run_game():
 
                 continue
 
+            # human move
             if (
                 event.type == pygame.MOUSEBUTTONDOWN
                 and event.button == 1
@@ -367,17 +307,12 @@ def run_game():
                     x = margin + col * cell_size
                     y = margin + row * cell_size
 
-                    if (
-                        abs(mouse_x - x) <= cell_size // 2
-                        and abs(mouse_y - y) <= cell_size // 2
-                    ):
+                    if abs(mouse_x - x) <= cell_size // 2 and abs(mouse_y - y) <= cell_size // 2:
                         try:
                             game_state.play(row, col)
 
-                            if (
-                                game_state.current_player == WHITE_PLAYER
-                                and game_state.winner is None
-                            ):
+                            # start the AI if it is its turn now
+                            if game_state.current_player == WHITE_PLAYER and game_state.winner is None:
                                 ai_thinking = True
                                 ai_start_time = pygame.time.get_ticks()
                                 ai_result.clear()
@@ -387,6 +322,7 @@ def run_game():
                         except ValueError:
                             pass
 
+        # AI finished thinking
         if (
             ai_thinking
             and "move" in ai_result
@@ -410,11 +346,8 @@ def run_game():
                 ai_thread.join(0)
                 ai_thread = None
 
-            if (
-                move_played
-                and game_state.current_player == WHITE_PLAYER
-                and game_state.winner is None
-            ):
+            # Connect-6: the AI plays two stones in a row
+            if move_played and game_state.current_player == WHITE_PLAYER and game_state.winner is None:
                 ai_thinking = True
                 ai_start_time = pygame.time.get_ticks()
                 ai_result.clear()
@@ -437,7 +370,6 @@ def run_game():
         clock.tick(60)
 
     pygame.quit()
-
 
 
 

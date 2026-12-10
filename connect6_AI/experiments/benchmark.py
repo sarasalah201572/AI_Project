@@ -8,8 +8,7 @@ from ai.heuristics import HEURISTICS
 from ai.minimax import find_best_move
 from ai.alpha_beta import find_best_move_alpha_beta
 
-
-# Experiment settings
+# experiment settings
 BOARD_SIZE = 11
 DEPTH = 4
 RADIUS = 1
@@ -18,22 +17,21 @@ TIME_LIMIT = 10.0
 
 
 def create_test_position():
-    """Create the same non-empty position for every experiment."""
-
+    # same position for every experiment
     game = GameState(BOARD_SIZE)
 
-    # Black's first move.
+    # black first move
     game.play(5, 5)
 
-    # White's two stones.
+    # white two stones
     game.play(5, 6)
     game.play(6, 6)
 
-    # Black's two stones.
+    # black two stones
     game.play(4, 5)
     game.play(6, 5)
 
-    # White's two stones.
+    # white two stones
     game.play(4, 6)
     game.play(7, 6)
 
@@ -41,8 +39,6 @@ def create_test_position():
 
 
 def get_snapshot(game):
-    """Save the complete state for comparison after searching."""
-
     return (
         copy.deepcopy(game.board.grid),
         game.current_player,
@@ -53,8 +49,6 @@ def get_snapshot(game):
 
 
 def run_experiment(algorithm, heuristic_name, heuristic_function):
-    """Run one algorithm-heuristic combination."""
-
     game = create_test_position()
     original_state = get_snapshot(game)
 
@@ -71,7 +65,6 @@ def run_experiment(algorithm, heuristic_name, heuristic_function):
             max_candidates=MAX_CANDIDATES,
             heuristic=heuristic_function,
         )
-
     else:
         best_move = find_best_move_alpha_beta(
             game,
@@ -86,7 +79,7 @@ def run_experiment(algorithm, heuristic_name, heuristic_function):
 
     execution_time = time.perf_counter() - start_time
 
-    # Verify that searching did not modify the original game.
+    # check that the search did not change the game
     state_unchanged = get_snapshot(game) == original_state
 
     return {
@@ -100,8 +93,6 @@ def run_experiment(algorithm, heuristic_name, heuristic_function):
 
 
 def main():
-    """Run and display all four experiments."""
-
     configurations = [
         ("Minimax", "H1", HEURISTICS["heuristic_1"]),
         ("Minimax", "H2", HEURISTICS["heuristic_2"]),
@@ -121,13 +112,7 @@ def main():
 
     for algorithm, heuristic_name, heuristic_function in configurations:
         print(f"\nRunning {algorithm} + {heuristic_name}...")
-
-        result = run_experiment(
-            algorithm,
-            heuristic_name,
-            heuristic_function,
-        )
-
+        result = run_experiment(algorithm, heuristic_name, heuristic_function)
         results.append(result)
 
     print("\n" + "=" * 80)
@@ -142,9 +127,10 @@ def main():
     print("-" * 80)
 
     for result in results:
-        state_status = (
-            "PASS" if result["state_unchanged"] else "FAIL"
-        )
+        if result["state_unchanged"]:
+            state_status = "PASS"
+        else:
+            state_status = "FAIL"
 
         print(
             f"{result['algorithm']:<15}"

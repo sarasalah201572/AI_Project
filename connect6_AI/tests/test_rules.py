@@ -1,4 +1,3 @@
-
 import pytest
 
 from game.rules import check_win, find_winning_line

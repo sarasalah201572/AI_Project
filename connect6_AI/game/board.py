@@ -1,70 +1,31 @@
-"""Board representation for Connect-6.
-
-The :class:`Board` class is the canonical board API.  The module also keeps
-the small functional helpers that the existing interface/tests use
-(``create_board``, ``make_move``, ``is_valid_move``, ``check_winner`` and
-``display_board``) so old callers keep working.
-
-Coordinates are 0-indexed ``(row, column)`` pairs, with ``(0, 0)`` at the
-top-left.
-"""
-
-from .constants import (
-    BLACK,
-    DEFAULT_BOARD_SIZE,
-    EMPTY,
-    SYMBOLS,
-    WHITE,
-    WIN_LENGTH,
-)
-from .rules import check_win, find_winning_line
+from .constants import BLACK, DEFAULT_BOARD_SIZE, EMPTY, SYMBOLS, WHITE, WIN_LENGTH
+from .rules import check_win
 from .validation import validate_board_size
 
 
 class Board:
-    """A square Connect-6 board.
-
-    Parameters
-    ----------
-    n:
-        Board side length.  It must be at least :data:`WIN_LENGTH` (6).
-    """
-
-    def __init__(self, n: int = DEFAULT_BOARD_SIZE):
+    def __init__(self, n=DEFAULT_BOARD_SIZE):
         self.n = validate_board_size(n)
-        self.grid = [[EMPTY] * n for _ in range(n)]
+        self.grid = [[EMPTY] * n for i in range(n)]
         self.stone_count = 0
 
-    # ------------------------------------------------------------------
-    # Basic queries
-    # ------------------------------------------------------------------
-    def is_inside(self, r: int, c: int) -> bool:
-        """Return ``True`` when ``(r, c)`` is a valid board coordinate."""
-        return (
-            isinstance(r, int)
-            and isinstance(c, int)
-            and 0 <= r < self.n
-            and 0 <= c < self.n
-        )
+    def is_inside(self, r, c):
+        if not isinstance(r, int) or not isinstance(c, int):
+            return False
+        if r < 0 or r >= self.n or c < 0 or c >= self.n:
+            return False
+        return True
 
-    def is_empty(self, r: int, c: int) -> bool:
-        """Return ``True`` when ``(r, c)`` is inside the board and empty."""
-        return self.is_inside(r, c) and self.grid[r][c] == EMPTY
+    def is_empty(self, r, c):
+        if self.is_inside(r, c) and self.grid[r][c] == EMPTY:
+            return True
+        return False
 
-    def is_full(self) -> bool:
-        """Return ``True`` when every cell is occupied."""
+    def is_full(self):
         return self.stone_count >= self.n * self.n
 
-    # ------------------------------------------------------------------
-    # Mutation
-    # ------------------------------------------------------------------
-    def place(self, r: int, c: int, player: int) -> None:
-        """Place ``player`` at ``(r, c)``.
-
-        Raises :class:`ValueError` for an invalid player, an out-of-bounds
-        coordinate, or an occupied cell.
-        """
-        if player not in (BLACK, WHITE):
+    def place(self, r, c, player):
+        if player != BLACK and player != WHITE:
             raise ValueError(f"Invalid player: {player!r}")
         if not self.is_inside(r, c):
             raise ValueError(f"Move ({r}, {c}) is outside the board")
@@ -74,12 +35,7 @@ class Board:
         self.grid[r][c] = player
         self.stone_count += 1
 
-    def remove(self, r: int, c: int) -> int:
-        """Remove and return the stone at ``(r, c)``.
-
-        Raises :class:`ValueError` when the coordinate is invalid or the cell
-        is already empty.
-        """
+    def remove(self, r, c):
         if not self.is_inside(r, c):
             raise ValueError(f"Move ({r}, {c}) is outside the board")
         if self.grid[r][c] == EMPTY:
@@ -90,83 +46,73 @@ class Board:
         self.stone_count -= 1
         return player
 
-    def copy(self) -> "Board":
-        """Return an independent copy of this board."""
-        clone = Board.__new__(Board)
-        clone.n = self.n
-        clone.grid = [row[:] for row in self.grid]
-        clone.stone_count = self.stone_count
-        return clone
+    def copy(self):
+        new_board = Board.__new__(Board)
+        new_board.n = self.n
+        new_board.grid = []
+        for row in self.grid:
+            new_board.grid.append(row[:])
+        new_board.stone_count = self.stone_count
+        return new_board
 
-    # ------------------------------------------------------------------
-    # Convenience / compatibility helpers
-    # ------------------------------------------------------------------
     def __getitem__(self, index):
-        """Allow ``board[row][column]`` access, like a nested list."""
         return self.grid[index]
 
-    def __len__(self) -> int:
-        """Board side length (so a Board can be used like a grid)."""
+    def __len__(self):
         return self.n
 
     def __iter__(self):
-        """Iterate over rows (so ``for row in board`` works)."""
         return iter(self.grid)
 
-    def __str__(self) -> str:
-        return "\n".join(
-            " ".join(SYMBOLS[cell] for cell in row) for row in self.grid
-        )
+    def __str__(self):
+        rows = []
+        for row in self.grid:
+            line = []
+            for cell in row:
+                line.append(SYMBOLS[cell])
+            rows.append(" ".join(line))
+        return "\n".join(rows)
 
-    def __repr__(self) -> str:
+    def __repr__(self):
         return f"Board(n={self.n}, stones={self.stone_count})"
 
 
-# ----------------------------------------------------------------------
-# Functional compatibility API
-# ----------------------------------------------------------------------
-def create_board(size: int = DEFAULT_BOARD_SIZE) -> Board:
-    """Create a board (legacy helper; returns a :class:`Board`)."""
+def create_board(size=DEFAULT_BOARD_SIZE):
     return Board(size)
 
 
-def display_board(board) -> None:
-    """Print a board in the terminal."""
+def display_board(board):
     if isinstance(board, Board):
         print(board)
         return
 
-    print(
-        "\n".join(
-            " ".join(SYMBOLS.get(cell, str(cell)) for cell in row)
-            for row in board
-        )
-    )
+    rows = []
+    for row in board:
+        line = []
+        for cell in row:
+            line.append(SYMBOLS.get(cell, str(cell)))
+        rows.append(" ".join(line))
+    print("\n".join(rows))
 
 
-def is_valid_move(board, row: int, col: int) -> bool:
-    """Return ``True`` when a stone can be placed at ``(row, col)``."""
+def is_valid_move(board, row, col):
     if isinstance(board, Board):
         return board.is_inside(row, col) and board.is_empty(row, col)
 
     size = len(board)
-    return (
-        isinstance(row, int)
-        and isinstance(col, int)
-        and 0 <= row < size
-        and 0 <= col < size
-        and board[row][col] == EMPTY
-    )
+
+    if not isinstance(row, int) or not isinstance(col, int):
+        return False
+    if row < 0 or row >= size or col < 0 or col >= size:
+        return False
+    if board[row][col] != EMPTY:
+        return False
+
+    return True
 
 
-def make_move(board, row: int, col: int, player: int) -> bool:
-    """Place a stone and return whether the move was successful.
-
-    This is the boolean-returning legacy helper.  New code should normally
-    use :meth:`Board.place` or :meth:`game.game_state.GameState.play`, which
-    raise :class:`ValueError` on illegal moves.
-    """
-    if player not in (BLACK, WHITE):
+def make_move(board, row, col, player):
+    if player != BLACK and player != WHITE:
         return False
     if not is_valid_move(board, row, col):
         return False
@@ -175,9 +121,9 @@ def make_move(board, row: int, col: int, player: int) -> bool:
         board.place(row, col, player)
     else:
         board[row][col] = player
+
     return True
 
 
-def check_winner(board, row: int, col: int, player: int, target: int = WIN_LENGTH) -> bool:
-    """Legacy alias for :func:`game.rules.check_win`."""
+def check_winner(board, row, col, player, target=WIN_LENGTH):
     return check_win(board, row, col, player, target=target)

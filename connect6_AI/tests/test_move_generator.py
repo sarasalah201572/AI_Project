@@ -1,4 +1,3 @@
-
 import pytest
 
 from ai.move_generator import ordered_moves
