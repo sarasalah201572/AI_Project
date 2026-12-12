@@ -1,0 +1,18 @@
+Command: cd connect6_AI && python -m experiments.benchmark
+
+Connect-6 AI Benchmark
+Board size: 11 x 11
+Search depth: 4 stones (depth decremented once per individual game.play placement)
+Maximum candidates: 6
+AI player: Black (1)
+Opponent: White (2)
+
+Algorithm      Heuristic   Best Move      Nodes       Time (s)     State
+Minimax        H1          (3, 5)         1554        0.550468     PASS
+Minimax        H2          (3, 5)         1554        0.605389     PASS
+Alpha-Beta     H1          (3, 5)         403         0.156595     PASS
+Alpha-Beta     H2          (3, 5)         403         0.162373     PASS
+
+Root candidates from ordered_moves():
+(3, 5), (7, 5), (8, 5), (5, 4), (3, 6), (4, 4)
+Count: 6

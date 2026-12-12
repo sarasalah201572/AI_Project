@@ -1,0 +1,5 @@
+Algorithm,Heuristic,Board_Size,Depth_Plies,Candidate_Radius,Max_Candidates,Root_Candidates,Visited_Nodes,Execution_Time_Seconds,Best_Move,State_Unchanged
+Minimax,H1,11x11,4,1,6,6,1554,0.550468,"(3, 5)",PASS
+Minimax,H2,11x11,4,1,6,6,1554,0.605389,"(3, 5)",PASS
+Alpha-Beta,H1,11x11,4,1,6,6,403,0.156595,"(3, 5)",PASS
+Alpha-Beta,H2,11x11,4,1,6,6,403,0.162373,"(3, 5)",PASS
