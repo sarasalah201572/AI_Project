@@ -1,4 +1,3 @@
-
 import threading
 import pygame
 
@@ -22,6 +21,9 @@ def choose_depth(board_size):
 
 WIDTH = 800
 HEIGHT = 800
+
+# from Claude: new constant, the width of the side panel (the game window is WIDTH + PANEL_WIDTH)
+PANEL_WIDTH = 250
 
 BOARD_SIZES = [10, 15, DEFAULT_BOARD_SIZE]
 
@@ -361,6 +363,74 @@ def get_restart_button():
     return pygame.Rect(WIDTH // 2 - 90, HEIGHT - 65, 180, 45)
 
 
+# from Claude: new function, the rectangle of the algorithm button in the side panel
+def get_algorithm_button():
+    return pygame.Rect(WIDTH + 25, 150, PANEL_WIDTH - 50, 60)
+
+
+# from Claude: new function, the rectangle of the heuristic button in the side panel
+def get_heuristic_button():
+    return pygame.Rect(WIDTH + 25, 270, PANEL_WIDTH - 50, 60)
+
+
+# from Claude: new function, draws the side panel with the two buttons
+def draw_panel(screen, algorithm, heuristic_name, ai_thinking):
+    panel_rect = pygame.Rect(WIDTH, 0, PANEL_WIDTH, HEIGHT)
+    pygame.draw.rect(screen, (200, 160, 110), panel_rect)
+    pygame.draw.line(screen, LINE_COLOR, (WIDTH, 0), (WIDTH, HEIGHT), 2)
+
+    title_font = pygame.font.SysFont(None, 32)
+    button_font = pygame.font.SysFont(None, 28)
+    small_font = pygame.font.SysFont(None, 22)
+
+    title = title_font.render("AI Settings", True, BLACK)
+    screen.blit(title, (WIDTH + PANEL_WIDTH // 2 - title.get_width() // 2, 70))
+
+    if algorithm == "minimax":
+        algorithm_label = "Minimax"
+    else:
+        algorithm_label = "Alpha-Beta"
+
+    if heuristic_name == "heuristic_1":
+        heuristic_label = "Heuristic 1"
+    else:
+        heuristic_label = "Heuristic 2"
+
+    # the buttons look grey while the AI is thinking
+    if ai_thinking:
+        button_color = (130, 110, 90)
+    else:
+        button_color = LINE_COLOR
+
+    buttons = [
+        (get_algorithm_button(), "Algorithm", algorithm_label),
+        (get_heuristic_button(), "Heuristic", heuristic_label),
+    ]
+
+    for rect, name, value in buttons:
+        name_text = small_font.render(name, True, BLACK)
+        screen.blit(name_text, (rect.x, rect.y - 22))
+
+        pygame.draw.rect(screen, button_color, rect, border_radius=10)
+
+        value_text = button_font.render(value, True, WHITE)
+        screen.blit(
+            value_text,
+            (
+                rect.centerx - value_text.get_width() // 2,
+                rect.centery - value_text.get_height() // 2,
+            ),
+        )
+
+    if ai_thinking:
+        hint = "Wait for the AI..."
+    else:
+        hint = "Click a button to change"
+
+    hint_text = small_font.render(hint, True, BLACK)
+    screen.blit(hint_text, (WIDTH + PANEL_WIDTH // 2 - hint_text.get_width() // 2, 370))
+
+
 def draw_board(
     screen,
     board,
@@ -526,6 +596,9 @@ def run_game():
 
     selected_heuristic = heuristics[heuristic_name]
 
+    # from Claude: make the window wider so the side panel fits (the startup screens still use the normal width)
+    screen = pygame.display.set_mode((WIDTH + PANEL_WIDTH, HEIGHT))
+
     search_params = get_search_params(board_size)
 
     game_state = GameState(board_size)
@@ -595,6 +668,28 @@ def run_game():
             if event.type == pygame.QUIT:
                 running = False
                 continue
+
+            # from Claude: new part, clicking the panel buttons changes the algorithm / heuristic
+            # it is ignored while the AI is thinking, the change is used in the next AI search
+            if (
+                event.type == pygame.MOUSEBUTTONDOWN
+                and event.button == 1
+                and not ai_thinking
+            ):
+                if get_algorithm_button().collidepoint(event.pos):
+                    if algorithm == "minimax":
+                        algorithm = "alpha_beta"
+                    else:
+                        algorithm = "minimax"
+                    continue
+
+                if get_heuristic_button().collidepoint(event.pos):
+                    if heuristic_name == "heuristic_1":
+                        heuristic_name = "heuristic_2"
+                    else:
+                        heuristic_name = "heuristic_1"
+                    selected_heuristic = heuristics[heuristic_name]
+                    continue
 
             if (
                 event.type == pygame.MOUSEBUTTONDOWN
@@ -719,6 +814,9 @@ def run_game():
             heuristic_name,
             is_draw,
         )
+
+        # from Claude: draw the side panel on top, after the board
+        draw_panel(screen, algorithm, heuristic_name, ai_thinking)
 
         pygame.display.flip()
         clock.tick(60)
